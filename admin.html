@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Admin – handsomeTTA</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+  <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+  <script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      font-family: 'Space Grotesk', system-ui, sans-serif;
+      background: #07070f;
+      min-height: 100dvh;
+      color: #f0f0f0;
+      overflow-x: hidden;
+    }
+    input, button { font-family: inherit; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes shake {
+      0%,100% { transform: translateX(0); }
+      20%,60% { transform: translateX(-6px); }
+      40%,80% { transform: translateX(6px); }
+    }
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #333; border-radius: 2px; }
+  </style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useRef, useCallback } = React;
+
+const STORAGE_KEY = 'handsomeTTA_v1';
+const PW_KEY      = 'handsomeTTA_pw';
+const DEFAULT_PW  = 'tta2026';
+const SESSION_KEY = 'tta_admin_session';
+
+const DEFAULT_DATA = {
+  world: [
+    { id:'w1', rank:1, name:'Henry Cavill',       birthYear:1983, photo:null },
+    { id:'w2', rank:2, name:'Timothée Chalamet',  birthYear:2000, photo:null },
+    { id:'w3', rank:3, name:'V (Kim Taehyung)',   birthYear:1995, photo:null },
+    { id:'w4', rank:4, name:'Noah Beck',           birthYear:2001, photo:null },
+    { id:'w5', rank:5, name:'Chris Hemsworth',     birthYear:1983, photo:null },
+  ],
+  vietnam: [
+    { id:'vn1', rank:1, name:'Sơn Tùng M-TP',     birthYear:1994, photo:null },
+    { id:'vn2', rank:2, name:'Đình Tú',            birthYear:1996, photo:null },
+    { id:'vn3', rank:3, name:'Isaac (Jun Phạm)',   birthYear:1989, photo:null },
+    { id:'vn4', rank:4, name:'Binz',               birthYear:1990, photo:null },
+    { id:'vn5', rank:5, name:'Erik',               birthYear:1996, photo:null },
+  ],
+  bacninh: [
+    { id:'bn1', rank:1, name:'Nguyễn Minh Khoa',  birthYear:2001, photo:null },
+    { id:'bn2', rank:2, name:'Trần Đức Anh',       birthYear:2002, photo:null },
+    { id:'bn3', rank:3, name:'Lê Hoàng Nam',       birthYear:2000, photo:null },
+    { id:'bn4', rank:4, name:'Phạm Văn Tú',        birthYear:2003, photo:null },
+    { id:'bn5', rank:5, name:'Đỗ Quốc Hùng',       birthYear:2001, photo:null },
+  ],
+  school: [
+    { id:'sc1', rank:1, name:'Nguyễn Văn Đạt',    birthYear:2008, photo:null },
+    { id:'sc2', rank:2, name:'Trần Minh Hiếu',     birthYear:2009, photo:null },
+    { id:'sc3', rank:3, name:'Lê Quang Dũng',      birthYear:2008, photo:null },
+    { id:'sc4', rank:4, name:'Phạm Đức Thành',     birthYear:2009, photo:null },
+    { id:'sc5', rank:5, name:'Hoàng Nam Anh',       birthYear:2008, photo:null },
+  ],
+};
+
+const TABS = [
+  { id:'world',   label:'🌍 Thế Giới' },
+  { id:'vietnam', label:'🇻🇳 Việt Nam' },
+  { id:'bacninh', label:'🏙️ Bắc Ninh' },
+  { id:'school',  label:'🎓 Nội Trú' },
+];
+
+const RANK_META = {
+  1: { bg:'linear-gradient(135deg,#FFD700,#FFA500)', txt:'#7a4a00' },
+  2: { bg:'linear-gradient(135deg,#D8D8D8,#A0A0A0)', txt:'#444' },
+  3: { bg:'linear-gradient(135deg,#CD7F32,#9A5910)', txt:'#fff' },
+};
+
+function loadData() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? JSON.parse(raw) : DEFAULT_DATA;
+  } catch { return DEFAULT_DATA; }
+}
+
+function saveData(data) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+}
+
+function compressImage(file) {
+  return new Promise(resolve => {
+    const reader = new FileReader();
+    reader.onload = e => {
+      const img = new Image();
+      img.onload = () => {
+        const SIZE = 400;
+        const canvas = document.createElement('canvas');
+        canvas.width = SIZE; canvas.height = SIZE;
+        const ctx = canvas.getContext('2d');
+        const scale = Math.max(SIZE / img.width, SIZE / img.height);
+        const w = img.width  * scale;
+        const h = img.height * scale;
+        const x = (SIZE - w) / 2;
+        const y = (SIZE - h) / 2;
+        ctx.drawImage(img, x, y, w, h);
+        resolve(canvas.toDataURL('image/jpeg', 0.70));
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+/* ── Shared styles ── */
+const gold = '#FFD700';
+const inputStyle = {
+  background: '#12121e',
+  border: '1px solid rgba(255,255,255,0.1)',
+  borderRadius: 10,
+  color: '#f0f0f0',
+  padding: '10px 12px',
+  fontSize: '0.9rem',
+  fontFamily: 'inherit',
+  outline: 'none',
+  width: '100%',
+  transition: 'border-color 0.2s',
+};
+
+/* ─────────────────────── LOGIN ─────────────────────── */
+function LoginScreen({ onLogin }) {
+  const [pw, setPw]         = useState('');
+  const [error, setError]   = useState('');
+  const [shaking, setShake] = useState(false);
+
+  const attempt = e => {
+    e.preventDefault();
+    const correct = localStorage.getItem(PW_KEY) || DEFAULT_PW;
+    if (pw === correct) {
+      sessionStorage.setItem(SESSION_KEY, '1');
+      onLogin();
+    } else {
+      setError('Sai mật khẩu. Thử lại!');
+      setShake(true);
+      setTimeout(() => setShake(false), 500);
+      setPw('');
+    }
+  };
+
+  return (
+    <div style={{
+      minHeight: '100dvh', display: 'flex',
+      alignItems: 'center', justifyContent: 'center',
+      padding: 24,
+      background: 'radial-gradient(ellipse 80% 60% at 50% 0%, rgba(255,200,0,0.07) 0%, transparent 70%)',
+    }}>
+      <div style={{
+        width: '100%', maxWidth: 360,
+        background: '#10101e',
+        borderRadius: 24,
+        padding: '36px 28px',
+        border: '1px solid rgba(255,215,0,0.15)',
+        boxShadow: '0 8px 40px rgba(0,0,0,0.5)',
+        animation: 'fadeIn 0.35s ease-out both',
+      }}>
+        {/* Logo */}
+        <div style={{ textAlign: 'center', marginBottom: 32 }}>
+          <div style={{
+            fontSize: '1.6rem', fontWeight: 800, letterSpacing: '-0.8px',
+            background: 'linear-gradient(120deg,#FFE566,#FFA500)',
+            WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent',
+          }}>handsomeTTA</div>
+          <div style={{ fontSize: '0.7rem', color: '#55558a', marginTop: 4, letterSpacing: '2px' }}>
+            ADMIN PANEL
+          </div>
+          <div style={{ marginTop: 16, fontSize: '2rem' }}>🔐</div>
+        </div>
+
+        <form onSubmit={attempt} style={{ animation: shaking ? 'shake 0.4s ease' : 'none' }}>
+          <div style={{ marginBottom: 14 }}>
+            <input
+              type="password"
+              placeholder="Nhập mật khẩu..."
+              value={pw}
+              onChange={e => { setPw(e.target.value); setError(''); }}
+              autoFocus
+              style={{ ...inputStyle, textAlign: 'center', letterSpacing: '4px', fontSize: '1rem' }}
+            />
+          </div>
+          {error && (
+            <div style={{ fontSize: '0.78rem', color: '#ff6b6b', textAlign: 'center', marginBottom: 12 }}>
+              {error}
+            </div>
+          )}
+          <button type="submit" style={{
+            width: '100%', padding: '12px',
+            background: 'linear-gradient(120deg,#FFE566,#FFA500)',
+            border: 'none', borderRadius: 12,
+            fontWeight: 700, fontSize: '0.95rem',
+            color: '#7a4a00', cursor: 'pointer',
+            letterSpacing: '0.5px',
+          }}>
+            Đăng nhập
+          </button>
+        </form>
+
+        <div style={{ textAlign: 'center', marginTop: 20, fontSize: '0.65rem', color: '#333360' }}>
+          Mật khẩu mặc định: <code style={{ color: '#aaa' }}>tta2026</code>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ─────────────────────── PERSON ROW ─────────────────────── */
+function PersonRow({ person, onUpdate, onPhotoUpload, onRemovePhoto }) {
+  const fileRef  = useRef();
+  const m        = RANK_META[person.rank] || { bg:'rgba(255,255,255,0.15)', txt:'#aaa' };
+  const isDragging = useRef(false);
+
+  const handleFile = async e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const compressed = await compressImage(file);
+    onPhotoUpload(compressed);
+    e.target.value = '';
+  };
+
+  return (
+    <div style={{
+      display: 'flex', alignItems: 'center', gap: 12,
+      background: '#12121e',
+      borderRadius: 14,
+      padding: '12px 14px',
+      border: person.rank === 1 ? '1px solid rgba(255,215,0,0.2)' : '1px solid rgba(255,255,255,0.05)',
+    }}>
+      {/* Rank badge */}
+      <div style={{
+        width: 30, height: 30, borderRadius: '50%', flexShrink: 0,
+        background: m.bg,
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        fontSize: person.rank === 1 ? 15 : 12,
+        fontWeight: 800, color: m.txt,
+      }}>
+        {person.rank === 1 ? '👑' : person.rank}
+      </div>
+
+      {/* Photo area */}
+      <div
+        style={{ position: 'relative', flexShrink: 0 }}
+        onDragOver={e => { e.preventDefault(); isDragging.current = true; }}
+        onDrop={async e => {
+          e.preventDefault();
+          const file = e.dataTransfer.files[0];
+          if (file?.type.startsWith('image/')) {
+            const compressed = await compressImage(file);
+            onPhotoUpload(compressed);
+          }
+        }}
+      >
+        <div
+          onClick={() => fileRef.current.click()}
+          title="Click hoặc kéo ảnh vào đây"
+          style={{
+            width: 64, height: 64, borderRadius: 12,
+            overflow: 'hidden', cursor: 'pointer',
+            border: '2px dashed rgba(255,215,0,0.25)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            background: '#1a1a2e',
+            flexShrink: 0,
+            transition: 'border-color 0.2s',
+          }}
+        >
+          {person.photo ? (
+            <img src={person.photo} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+          ) : (
+            <div style={{ textAlign: 'center' }}>
+              <div style={{ fontSize: '1.3rem' }}>📷</div>
+              <div style={{ fontSize: '0.5rem', color: '#555', marginTop: 1 }}>Thêm ảnh</div>
+            </div>
+          )}
+        </div>
+        {person.photo && (
+          <button
+            onClick={e => { e.stopPropagation(); onRemovePhoto(); }}
+            title="Xóa ảnh"
+            style={{
+              position: 'absolute', top: -6, right: -6,
+              width: 18, height: 18, borderRadius: '50%',
+              background: '#ff4444', border: 'none', cursor: 'pointer',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              fontSize: '0.6rem', color: '#fff', fontWeight: 700,
+            }}>✕</button>
+        )}
+        <input ref={fileRef} type="file" accept="image/*" style={{ display:'none' }} onChange={handleFile} />
+      </div>
+
+      {/* Name input */}
+      <input
+        value={person.name}
+        onChange={e => onUpdate('name', e.target.value)}
+        placeholder="Tên..."
+        style={{ ...inputStyle, flex: 1, padding: '9px 10px', fontSize: '0.85rem' }}
+      />
+
+      {/* Year input */}
+      <input
+        type="number"
+        value={person.birthYear}
+        onChange={e => onUpdate('birthYear', parseInt(e.target.value) || 2000)}
+        style={{ ...inputStyle, width: 72, padding: '9px 8px', fontSize: '0.85rem', textAlign: 'center' }}
+      />
+    </div>
+  );
+}
+
+/* ─────────────────────── CHANGE PASSWORD MODAL ─────────────────────── */
+function ChangePwModal({ onClose }) {
+  const [cur, setCur]   = useState('');
+  const [nw, setNw]     = useState('');
+  const [nw2, setNw2]   = useState('');
+  const [msg, setMsg]   = useState('');
+  const [ok, setOk]     = useState(false);
+
+  const save = e => {
+    e.preventDefault();
+    const correct = localStorage.getItem(PW_KEY) || DEFAULT_PW;
+    if (cur !== correct) { setMsg('Mật khẩu hiện tại sai!'); return; }
+    if (nw.length < 4)   { setMsg('Mật khẩu mới phải ≥ 4 ký tự!'); return; }
+    if (nw !== nw2)      { setMsg('Xác nhận mật khẩu không khớp!'); return; }
+    localStorage.setItem(PW_KEY, nw);
+    setOk(true); setMsg('Đổi mật khẩu thành công! ✓');
+    setTimeout(onClose, 1200);
+  };
+
+  return (
+    <div style={{
+      position: 'fixed', inset: 0, zIndex: 200,
+      background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(6px)',
+      display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20,
+    }}>
+      <div style={{
+        width: '100%', maxWidth: 340,
+        background: '#10101e', borderRadius: 20,
+        padding: '28px 24px',
+        border: '1px solid rgba(255,255,255,0.1)',
+        animation: 'fadeIn 0.25s ease-out',
+      }}>
+        <h3 style={{ fontWeight: 700, marginBottom: 20, fontSize: '1rem' }}>🔑 Đổi mật khẩu</h3>
+        <form onSubmit={save} style={{ display:'flex', flexDirection:'column', gap:10 }}>
+          {[
+            ['Mật khẩu hiện tại', cur, setCur],
+            ['Mật khẩu mới', nw, setNw],
+            ['Xác nhận mật khẩu mới', nw2, setNw2],
+          ].map(([ph, val, set]) => (
+            <input key={ph} type="password" placeholder={ph} value={val}
+              onChange={e => { set(e.target.value); setMsg(''); }}
+              style={inputStyle} />
+          ))}
+          {msg && <div style={{ fontSize:'0.75rem', color: ok ? '#5cdd8b' : '#ff6b6b' }}>{msg}</div>}
+          <div style={{ display:'flex', gap:8, marginTop:4 }}>
+            <button type="button" onClick={onClose} style={{
+              flex:1, padding:'10px', borderRadius:10,
+              background:'rgba(255,255,255,0.08)', border:'none',
+              color:'#aaa', cursor:'pointer', fontSize:'0.85rem',
+            }}>Hủy</button>
+            <button type="submit" style={{
+              flex:2, padding:'10px', borderRadius:10,
+              background:'linear-gradient(120deg,#FFE566,#FFA500)',
+              border:'none', fontWeight:700, color:'#7a4a00',
+              cursor:'pointer', fontSize:'0.85rem',
+            }}>Lưu</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+/* ─────────────────────── ADMIN PANEL ─────────────────────── */
+function AdminPanel({ onLogout }) {
+  const [tab, setTab]       = useState('world');
+  const [data, setData]     = useState(loadData());
+  const [showPw, setShowPw] = useState(false);
+  const [saved, setSaved]   = useState(false);
+
+  const update = useCallback((region, id, field, value) => {
+    setData(prev => {
+      const next = {
+        ...prev,
+        [region]: prev[region].map(p => p.id === id ? { ...p, [field]: value } : p),
+      };
+      saveData(next);
+      setSaved(true);
+      setTimeout(() => setSaved(false), 1500);
+      return next;
+    });
+  }, []);
+
+  const setPhoto = useCallback((region, id, photo) => {
+    update(region, id, 'photo', photo);
+  }, [update]);
+
+  const resetRegion = region => {
+    if (!window.confirm('Reset về dữ liệu mặc định cho vùng này?')) return;
+    setData(prev => {
+      const next = { ...prev, [region]: DEFAULT_DATA[region] };
+      saveData(next);
+      return next;
+    });
+  };
+
+  return (
+    <div style={{ maxWidth: 520, margin: '0 auto', minHeight: '100dvh' }}>
+
+      {/* Header */}
+      <header style={{
+        position: 'sticky', top: 0, zIndex: 100,
+        backdropFilter: 'blur(20px)',
+        background: 'rgba(7,7,15,0.92)',
+        borderBottom: '1px solid rgba(255,215,0,0.12)',
+        padding: '12px 16px',
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+      }}>
+        <div>
+          <div style={{
+            fontSize: '1.1rem', fontWeight: 800, letterSpacing: '-0.5px',
+            background: 'linear-gradient(120deg,#FFE566,#FFA500)',
+            WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent',
+          }}>handsomeTTA</div>
+          <div style={{ fontSize: '0.58rem', color: '#55558a', letterSpacing: '2px' }}>ADMIN PANEL</div>
+        </div>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          {saved && (
+            <span style={{ fontSize: '0.7rem', color: '#5cdd8b', animation: 'fadeIn 0.2s ease' }}>✓ Đã lưu</span>
+          )}
+          <button onClick={() => setShowPw(true)} title="Đổi mật khẩu" style={{
+            background: 'rgba(255,255,255,0.07)', border: '1px solid rgba(255,255,255,0.12)',
+            borderRadius: 8, padding: '6px 10px', color: '#aaa',
+            cursor: 'pointer', fontSize: '0.75rem',
+          }}>🔑</button>
+          <button onClick={onLogout} title="Đăng xuất" style={{
+            background: 'rgba(255,255,255,0.07)', border: '1px solid rgba(255,255,255,0.12)',
+            borderRadius: 8, padding: '6px 10px', color: '#aaa',
+            cursor: 'pointer', fontSize: '0.75rem',
+          }}>🚪</button>
+        </div>
+      </header>
+
+      {/* Tab bar */}
+      <nav style={{
+        position: 'sticky', top: 58, zIndex: 99,
+        backdropFilter: 'blur(20px)',
+        background: 'rgba(7,7,15,0.88)',
+        borderBottom: '1px solid rgba(255,255,255,0.05)',
+        display: 'flex', overflowX: 'auto',
+      }}>
+        {TABS.map(t => {
+          const active = t.id === tab;
+          return (
+            <button key={t.id} onClick={() => setTab(t.id)} style={{
+              flexShrink: 0, padding: '10px 14px',
+              background: 'none', border: 'none', cursor: 'pointer',
+              fontSize: '0.75rem', fontWeight: active ? 700 : 500,
+              color: active ? gold : '#66669a',
+              borderBottom: active ? `2px solid ${gold}` : '2px solid transparent',
+              WebkitTapHighlightColor: 'transparent',
+              whiteSpace: 'nowrap',
+            }}>{t.label}</button>
+          );
+        })}
+      </nav>
+
+      {/* Instruction banner */}
+      <div style={{
+        margin: '14px 14px 0',
+        background: 'rgba(255,215,0,0.06)',
+        border: '1px solid rgba(255,215,0,0.12)',
+        borderRadius: 10, padding: '10px 14px',
+        fontSize: '0.72rem', color: '#aaa', lineHeight: 1.5,
+      }}>
+        📸 <strong style={{ color: '#ccc' }}>Click ảnh</strong> hoặc <strong style={{ color: '#ccc' }}>kéo ảnh vào ô</strong> để cập nhật. Thay đổi tự động lưu.
+      </div>
+
+      {/* Person list */}
+      <div style={{ padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+        {(data[tab] || []).map(p => (
+          <PersonRow
+            key={p.id}
+            person={p}
+            onUpdate={(field, val) => update(tab, p.id, field, val)}
+            onPhotoUpload={photo => setPhoto(tab, p.id, photo)}
+            onRemovePhoto={() => setPhoto(tab, p.id, null)}
+          />
+        ))}
+      </div>
+
+      {/* Reset button */}
+      <div style={{ padding: '0 14px 40px', display: 'flex', gap: 10 }}>
+        <button onClick={() => resetRegion(tab)} style={{
+          flex: 1, padding: '10px',
+          background: 'rgba(255,100,100,0.08)',
+          border: '1px solid rgba(255,100,100,0.2)',
+          borderRadius: 10, color: '#cc6666',
+          cursor: 'pointer', fontSize: '0.8rem',
+          fontFamily: 'inherit',
+        }}>
+          🔄 Reset vùng này về mặc định
+        </button>
+        <a href="index.html" target="_blank" style={{
+          flex: 1, padding: '10px',
+          background: 'rgba(255,215,0,0.08)',
+          border: '1px solid rgba(255,215,0,0.2)',
+          borderRadius: 10, color: gold,
+          cursor: 'pointer', fontSize: '0.8rem',
+          textDecoration: 'none', textAlign: 'center', lineHeight: '1.4',
+          display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5,
+        }}>
+          🔗 Xem trang chính
+        </a>
+      </div>
+
+      {showPw && <ChangePwModal onClose={() => setShowPw(false)} />}
+    </div>
+  );
+}
+
+/* ─────────────────────── ROOT APP ─────────────────────── */
+function App() {
+  const [authed, setAuthed] = useState(() => sessionStorage.getItem(SESSION_KEY) === '1');
+
+  const logout = () => {
+    sessionStorage.removeItem(SESSION_KEY);
+    setAuthed(false);
+  };
+
+  return authed
+    ? <AdminPanel onLogout={logout} />
+    : <LoginScreen onLogin={() => setAuthed(true)} />;
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>
